@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+*.iso
+.DS_Store
+*.vbmeta.json
+.*.virtualburn-tmp-*
+apps/desktop/src-tauri/gen/

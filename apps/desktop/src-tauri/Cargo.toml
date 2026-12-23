@@ -1,0 +1,25 @@
+[package]
+name = "virtualburn-desktop"
+version = "0.1.0"
+description = "VirtualBurn desktop shell — Phase 1 creates ISO disc images directly"
+authors = ["VirtualBurn contributors"]
+edition = "2021"
+license = "CC0-1.0"
+
+# Detached from the root workspace (root members are crates/* + apps/cli).
+# Tauri builds this crate standalone via the Tauri CLI.
+[workspace]
+
+[lib]
+name = "virtualburn_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+virtualburn-core = { path = "../../../crates/virtualburn-core" }
+iso-engine = { path = "../../../crates/iso-engine" }

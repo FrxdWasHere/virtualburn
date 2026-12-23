@@ -1,0 +1,15 @@
+[package]
+name = "virtualburn-cli"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "VirtualBurn command-line interface: presets, estimate, and ISO creation"
+
+[[bin]]
+name = "virtualburn"
+path = "src/main.rs"
+
+[dependencies]
+virtualburn-core = { path = "../../crates/virtualburn-core" }
+iso-engine = { path = "../../crates/iso-engine" }

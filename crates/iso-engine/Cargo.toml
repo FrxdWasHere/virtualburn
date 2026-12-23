@@ -1,0 +1,10 @@
+[package]
+name = "iso-engine"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "ISO 9660 + Joliet disc image writer for VirtualBurn (UDF deferred)"
+
+[dependencies]
+virtualburn-core = { path = "../virtualburn-core" }

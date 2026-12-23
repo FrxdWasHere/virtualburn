@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+# The desktop app (apps/desktop/src-tauri) is intentionally NOT a workspace
+# member: it is built by the Tauri CLI with its own lockfile/settings, and
+# depends on these crates by path.
+members = [
+    "crates/virtualburn-core",
+    "crates/iso-engine",
+    "crates/virtual-drive",
+    "apps/cli",
+]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.70"
+license = "CC0-1.0"

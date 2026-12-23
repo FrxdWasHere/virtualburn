@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux — core tests + frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust workspace (core, ISO engine, virtual drive, CLI)
+        run: cargo test --workspace
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build frontend (typecheck + Vite)
+        working-directory: apps/desktop
+        run: npm run build
+
+  windows:
+    name: Windows — core tests + Tauri app (unsigned)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust workspace (core, ISO engine, virtual drive, CLI)
+        run: cargo test --workspace
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      # Unsigned, unbundled build: produces the desktop .exe without an
+      # installer or code signing. Signing/installer packaging is a later
+      # phase and needs Fred's ruling on certificates.
+      - name: Build Tauri app (unsigned, no bundle)
+        working-directory: apps/desktop
+        run: npm run tauri -- build --no-bundle
+
+      - name: Upload unsigned Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtualburn-windows-unsigned
+          path: apps/desktop/src-tauri/target/release/virtualburn-desktop.exe
+          if-no-files-found: error

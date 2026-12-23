@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #171512;
+  --color-surface: #201d19;
+  --color-surface-raised: #29241f;
+  --color-surface-inset: #141210;
+  --color-border: #3a342c;
+  --color-border-strong: #524a3e;
+  --color-foreground: #f5f0e8;
+  --color-muted-foreground: #c9bda9;
+  --color-faint-foreground: #a2937d;
+  --color-accent: #f59e0b;
+  --color-accent-strong: #d97706;
+  --color-accent-foreground: #1c1206;
+  --color-danger: #f87171;
+  --color-danger-surface: #2b1714;
+  --color-success: #4ade80;
+  --color-success-surface: #14251a;
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  --shadow-hard: 4px 4px 0 0 rgb(0 0 0 / 0.45);
+  --shadow-hard-sm: 2px 2px 0 0 rgb(0 0 0 / 0.45);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Compact, utility scrollbars to match the dark shell. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: 999px;
+  border: 2px solid var(--color-background);
+}

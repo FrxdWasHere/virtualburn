@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Default capability for the VirtualBurn main window: core defaults plus file open/save dialogs only. No filesystem, shell, or other plugin access \u2014 all file work goes through the narrow Rust commands.",
+  "identifier": "default",
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save"
+  ],
+  "windows": [
+    "main"
+  ]
+}
