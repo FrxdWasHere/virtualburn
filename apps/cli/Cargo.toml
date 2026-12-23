@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "VirtualBurn command-line interface: presets, estimate, and ISO creation"
+description = "VirtualBurn command-line interface: presets, estimate, ISO creation, and MMC emulator demo"
 
 [[bin]]
 name = "virtualburn"
@@ -13,3 +13,5 @@ path = "src/main.rs"
 [dependencies]
 virtualburn-core = { path = "../../crates/virtualburn-core" }
 iso-engine = { path = "../../crates/iso-engine" }
+mmc-emulator = { path = "../../crates/mmc-emulator" }
+scsi-emulator = { path = "../../crates/scsi-emulator" }
