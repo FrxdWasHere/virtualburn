@@ -57,6 +57,7 @@ fn help_for_each_command() {
         vec!["presets", "--help"],
         vec!["create", "--help"],
         vec!["estimate", "--help"],
+        vec!["emulate", "--help"],
     ] {
         let output = run(&args);
         assert!(output.status.success(), "{args:?} failed");
@@ -189,4 +190,46 @@ fn create_rejects_bad_options() {
     ]);
     assert!(!output.status.success());
     assert!(!iso.exists());
+}
+
+#[test]
+fn emulate_scripted_burn_session() {
+    let dir = TempDir::new();
+    let backing = dir.0.join("demo.vb");
+    let backing_arg = backing.to_string_lossy().into_owned();
+    let output = run(&[
+        "emulate",
+        "--output",
+        &backing_arg,
+        "--capacity-sectors",
+        "1000",
+        "--sectors",
+        "40",
+    ]);
+    assert!(
+        output.status.success(),
+        "emulate failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = stdout(&output);
+    for expected in [
+        "TEST UNIT READY",
+        "sense 02/3A/00",
+        "sense 06/28/00",
+        "current profile 0009h",
+        "WRITE (10)",
+        "CLOSE TRACK/SESSION",
+        "disc status 2 (2=complete)",
+        "byte-identical",
+        "sense 07/27/00",
+    ] {
+        assert!(
+            text.contains(expected),
+            "emulate output missing {expected}:\n{text}"
+        );
+    }
+    assert!(backing.exists());
+    // Second run without --force refuses to clobber.
+    let output = run(&["emulate", "--output", &backing_arg]);
+    assert!(!output.status.success());
 }
