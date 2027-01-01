@@ -7,12 +7,14 @@ writable CD/DVD optical drive, so familiar tools — Windows Explorer, ImgBurn,
 Nero — can "burn" to virtual blank media and save the result as a disc image
 instead of a physical disc.
 
-> **Phase 1 status:** the disc-image engine works today; the virtual drive
-> does not exist yet. This build creates ISO images directly from files you
-> add. The virtual optical drive and Windows driver arrive in Phase 4.
-> Nothing in this release pretends to be a drive.
+> **Status:** Phase 1 (disc-image engine) is on `main`. Phase 3 (the
+> SCSI/MMC emulator) is implemented on a pull request — see
+> [docs/mmc-emulator.md](docs/mmc-emulator.md) — and is not merged yet.
+> The virtual drive still does not exist: no Windows driver, no drive
+> letter, no Explorer/ImgBurn/Nero integration until Phases 4–5.
+> Nothing here pretends to be a drive.
 
-## What works today (Phase 1)
+## What works today (Phase 1 on main, Phase 3 on a PR)
 
 - **ISO 9660 + Joliet image writer** (`crates/iso-engine`): nested
   directories, empty files/directories, long and Unicode filenames (Joliet
@@ -30,11 +32,21 @@ instead of a physical disc.
 - **Sector-level virtual disc backend** (`crates/virtual-drive`):
   capacity-sized backing file (sparse where the filesystem creates holes
   automatically; NTFS sparse attribute not set yet), LBA sector
-  read/write within capacity, sync, finalized =
-  write-protected, blank/erase semantics per media type, persisted metadata
-  sidecar. This is the seam the future SCSI/MMC emulator will sit on.
+  read/write within capacity, track/session model with reserve,
+  close-track/session and appendable state, overwrite protection on
+  write-once media, read-only insertion of existing images, sync,
+  finalized = write-protected, blank/erase semantics per media type,
+  persisted metadata sidecar (v2, reads v1).
+- **SCSI/MMC emulator** (`crates/scsi-emulator` + `crates/mmc-emulator`,
+  Phase 3 PR): transport-agnostic CDB dispatch answering like recorder
+  firmware — INQUIRY, GET CONFIGURATION profiles/features, disc/track
+  information, sequential WRITE (10)/(12), CLOSE TRACK/SESSION,
+  unit attention, media events, sense-code fidelity — over the sector
+  backend, with a scripted CDB test harness. User-mode only; no driver
+  presents it to Windows yet. See [docs/mmc-emulator.md](docs/mmc-emulator.md).
 - **CLI** (`apps/cli`): create or estimate an ISO from a folder without the
-  GUI, with progress on stderr.
+  GUI, with progress on stderr; `emulate` runs a scripted MMC burn
+  session (demo sectors or `--image file.iso`) with a CDB trace.
 - **Desktop shell** (`apps/desktop`): Tauri 2 + React + TypeScript +
   Tailwind + shadcn-style components. Media picker with real capacities,
   file/folder adding, live capacity meter from the real backend estimate,
@@ -48,7 +60,8 @@ byte-for-byte. Automating that independent check is still to do.
 ## What does not exist yet
 
 - No virtual optical drive, no Windows driver, no Explorer/ImgBurn/Nero
-  integration (Phases 3–5).
+  integration (Phases 4–5). The Phase 3 emulator is not reachable by
+  any burning app yet.
 - No UDF filesystem (deferred; ISO 9660 + Joliet only).
 - No MDF/MDS output, multisession, audio CD, or mixed-mode support
   (Phase 6). Note ISO cannot represent audio/mixed-mode/raw layouts.
@@ -73,6 +86,8 @@ cargo test --workspace
 cargo run -p virtualburn-cli -- presets
 cargo run -p virtualburn-cli -- create --input ./some-folder --output disc.iso --media cd-r --preset cd-700 --label "My Disc"
 cargo run -p virtualburn-cli -- estimate --input ./some-folder --media dvd+r
+cargo run -p virtualburn-cli -- emulate --output disc.vb --sectors 40
+cargo run -p virtualburn-cli -- emulate --output disc.vb --image disc.iso
 ```
 
 ### Desktop shell
@@ -102,14 +117,16 @@ crates/
   virtualburn-core/   media types, capacities, disc state machine, errors
   iso-engine/         ISO 9660 + Joliet writer (UDF deferred)
   virtual-drive/      sector-level virtual disc backend
+  scsi-emulator/      sense data, CDB parsing, unit attention (Phase 3)
+  mmc-emulator/       MMC recorder command surface (Phase 3)
 apps/
   cli/                virtualburn command-line tool
   desktop/            Tauri 2 + React desktop shell
-docs/                 SPEC, roadmap, driver architecture
+docs/                 SPEC, roadmap, driver architecture, MMC emulator
 ```
 
-Crates for later phases (SCSI/MMC emulator, UDF/MDF engines, Windows driver)
-will be added when those phases start — there are no stub crates.
+Crates for later phases (UDF/MDF engines, Windows driver) will be added
+when those phases start — there are no stub crates.
 
 ## Licence
 

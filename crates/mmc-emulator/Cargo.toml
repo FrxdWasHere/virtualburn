@@ -1,0 +1,15 @@
+[package]
+name = "mmc-emulator"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "VirtualBurn MMC optical-drive emulator: CDB dispatch over the virtual-disc backend"
+
+[dependencies]
+virtualburn-core = { path = "../virtualburn-core" }
+virtual-drive = { path = "../virtual-drive" }
+scsi-emulator = { path = "../scsi-emulator" }
+
+[dev-dependencies]
+iso-engine = { path = "../iso-engine" }

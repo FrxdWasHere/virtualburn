@@ -1,12 +1,14 @@
 //! VirtualBurn core types.
 //!
-//! Phase 1 scope: media definitions, capacity presets, and the disc session
-//! state machine shared by the ISO engine, the sector-level virtual-drive
-//! backend, the CLI, and (later) the desktop app.
+//! Scope: media definitions, capacity presets, MMC profile codes and media
+//! properties (Phase 3), and the disc session state machine shared by the
+//! ISO engine, the sector-level virtual-drive backend, the CLI, the MMC
+//! emulator, and (later) the desktop app.
 //!
-//! There is no virtual drive yet: nothing in this crate talks to Windows,
-//! SCSI, or MMC. UDF is likewise deferred; Phase 1 images are ISO 9660 +
-//! Joliet only. This crate has zero external dependencies.
+//! Nothing in this crate talks to Windows or SCSI directly; it only carries
+//! the shared vocabulary (including the MMC profile codes the emulator
+//! reports) that those layers agree on. UDF is likewise deferred; images
+//! are ISO 9660 + Joliet only. This crate has zero external dependencies.
 
 use std::fmt;
 
@@ -160,6 +162,39 @@ impl MediaType {
         !self.is_rewritable()
     }
 
+    /// MMC profile code for this media type, as reported by GET
+    /// CONFIGURATION / READ DISC INFORMATION style responses.
+    ///
+    /// Note the easily swapped pair: DVD+RW is `0x001A` and DVD+R is
+    /// `0x001B`. DVD-RW uses `0x0014`, the sequential-recording profile
+    /// (as opposed to the restricted-overwrite profile `0x0013`), matching
+    /// VirtualBurn's sequential single-track model.
+    pub fn profile_code(self) -> u16 {
+        match self {
+            MediaType::CdR => 0x0009,
+            MediaType::CdRw => 0x000A,
+            MediaType::DvdR => 0x0011,
+            MediaType::DvdRw => 0x0014,
+            MediaType::DvdPlusRw => 0x001A,
+            MediaType::DvdPlusR => 0x001B,
+        }
+    }
+
+    /// MMC-flavoured properties of this media type; see [`MediaProperties`].
+    pub fn properties(self) -> MediaProperties {
+        MediaProperties {
+            profile_code: self.profile_code(),
+            erasable: self.is_rewritable(),
+            // DVD+RW is the odd one out: real drives require it to be
+            // formatted (background formatting / FORMAT UNIT) before use,
+            // because it is a random-access rewritable format rather than
+            // a sequential-write one. Every other supported type can be
+            // written sequentially from blank in VirtualBurn's model, so
+            // no format step is required for them.
+            format_required: matches!(self, MediaType::DvdPlusRw),
+        }
+    }
+
     /// Which family this media belongs to.
     pub fn family(self) -> MediaFamily {
         match self {
@@ -195,6 +230,21 @@ impl fmt::Display for MediaType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.label())
     }
+}
+
+/// MMC-flavoured properties of a [`MediaType`], for the Phase 3 emulator
+/// to report to host software.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MediaProperties {
+    /// MMC profile code; see [`MediaType::profile_code`].
+    pub profile_code: u16,
+    /// True if the media can be erased (the rewritable types).
+    pub erasable: bool,
+    /// True if the media must be formatted before it can be written.
+    /// Only DVD+RW: it is a random-access rewritable format that real
+    /// drives background-format first, while the other supported types
+    /// are written sequentially from blank with no format step.
+    pub format_required: bool,
 }
 
 /// A standard blank-disc capacity.
@@ -363,6 +413,11 @@ pub enum DiscState {
     Blank,
     /// Writing has begun; the disc is not finalized.
     Writing,
+    /// Session closed but disc left open (MMC "appendable"): the written
+    /// session is complete and readable, the disc is not finalized, and
+    /// a later session could still be appended. Multisession appending
+    /// itself is Phase 6, so writing cannot resume from here yet.
+    Appendable,
     /// Finalized: write-protected, readable as a finished disc.
     Finalized,
     /// Disc ejected (still known to the session until removed).
@@ -375,6 +430,7 @@ impl fmt::Display for DiscState {
             DiscState::NoMedia => "no media",
             DiscState::Blank => "blank",
             DiscState::Writing => "writing",
+            DiscState::Appendable => "appendable",
             DiscState::Finalized => "finalized",
             DiscState::Ejected => "ejected",
         };
@@ -387,13 +443,19 @@ impl fmt::Display for DiscState {
 /// Legal transitions:
 ///
 /// ```text
-/// NoMedia --insert--> Blank --begin_write--> Writing --finalize--> Finalized
-///    ^                  |  \                    |  \                    |
-///    |                  |   \--finalize---------+   \--eject------------+
-///    |                  v                        v                      v
-///    +-----remove---- Ejected <---------------- eject ------------------+
-/// Blank/Writing/Finalized --erase (rewritable only)--> Blank
+/// NoMedia --insert--> Blank --begin_write--> Writing --close_session--> Appendable
+///    ^                  |  \                    |  \                         |  \
+///    |                  |   \--finalize---------+---\--finalize--------------+   \
+///    |                  |                        v    v                       v    v
+///    |                  +--------------------> Finalized <-------------------------+
+///    |                  |                        |
+///    +-----remove---- Ejected <---------------- eject (Blank/Writing/Appendable/Finalized)
+/// Blank/Writing/Appendable/Finalized --erase (rewritable only)--> Blank
 /// ```
+///
+/// `begin_write` is only legal from `Blank`/`Writing`: an `Appendable`
+/// disc rejects further writing until multisession support lands in
+/// Phase 6, though it can still be finalized, ejected, or erased.
 #[derive(Debug, Clone)]
 pub struct DiscSession {
     media: Option<MediaDefinition>,
@@ -445,7 +507,8 @@ impl DiscSession {
 
     /// Begin (or continue) writing. `Blank -> Writing`; calling it again
     /// while already `Writing` is a no-op success so writers can call it
-    /// before every write batch.
+    /// before every write batch. `Appendable` rejects: appending another
+    /// session is multisession, which is Phase 6.
     pub fn begin_write(&mut self) -> Result<(), CoreError> {
         match self.state {
             DiscState::Blank | DiscState::Writing => {
@@ -456,11 +519,25 @@ impl DiscSession {
         }
     }
 
-    /// Finalize the disc from `Blank` or `Writing`. A finalized disc is
-    /// write-protected; rewritable media can still be erased afterwards.
+    /// Close the current session without finalizing the disc:
+    /// `Writing -> Appendable`. Only legal while writing; a blank disc
+    /// has no session to close.
+    pub fn close_session(&mut self) -> Result<(), CoreError> {
+        match self.state {
+            DiscState::Writing => {
+                self.state = DiscState::Appendable;
+                Ok(())
+            }
+            _ => Err(self.invalid("close session")),
+        }
+    }
+
+    /// Finalize the disc from `Blank`, `Writing`, or `Appendable`.
+    /// A finalized disc is write-protected; rewritable media can still
+    /// be erased afterwards.
     pub fn finalize(&mut self) -> Result<(), CoreError> {
         match self.state {
-            DiscState::Blank | DiscState::Writing => {
+            DiscState::Blank | DiscState::Writing | DiscState::Appendable => {
                 self.state = DiscState::Finalized;
                 Ok(())
             }
@@ -468,10 +545,14 @@ impl DiscSession {
         }
     }
 
-    /// Eject the disc from `Blank`, `Writing`, or `Finalized`.
+    /// Eject the disc from `Blank`, `Writing`, `Appendable`, or
+    /// `Finalized`.
     pub fn eject(&mut self) -> Result<(), CoreError> {
         match self.state {
-            DiscState::Blank | DiscState::Writing | DiscState::Finalized => {
+            DiscState::Blank
+            | DiscState::Writing
+            | DiscState::Appendable
+            | DiscState::Finalized => {
                 self.state = DiscState::Ejected;
                 Ok(())
             }
@@ -480,11 +561,14 @@ impl DiscSession {
     }
 
     /// Erase a rewritable disc back to `Blank`, from `Blank`, `Writing`,
-    /// or `Finalized`. Write-once media always errors with
+    /// `Appendable`, or `Finalized`. Write-once media always errors with
     /// [`CoreError::WriteOnceMedia`].
     pub fn erase(&mut self) -> Result<(), CoreError> {
         match self.state {
-            DiscState::Blank | DiscState::Writing | DiscState::Finalized => {
+            DiscState::Blank
+            | DiscState::Writing
+            | DiscState::Appendable
+            | DiscState::Finalized => {
                 let media = self.media.expect("media present in non-empty states");
                 if media.media_type.is_write_once() {
                     return Err(CoreError::WriteOnceMedia);
@@ -753,6 +837,97 @@ mod tests {
         session.finalize().unwrap();
         assert_eq!(session.erase(), Err(CoreError::WriteOnceMedia));
         assert_eq!(session.state(), DiscState::Finalized);
+    }
+
+    #[test]
+    fn profile_codes_and_properties() {
+        let expected = [
+            (MediaType::CdR, 0x0009, false, false),
+            (MediaType::CdRw, 0x000A, true, false),
+            (MediaType::DvdR, 0x0011, false, false),
+            // DVD-RW sequential recording, not restricted overwrite.
+            (MediaType::DvdRw, 0x0014, true, false),
+            // The easily swapped pair: +RW is 001A, +R is 001B.
+            (MediaType::DvdPlusRw, 0x001A, true, true),
+            (MediaType::DvdPlusR, 0x001B, false, false),
+        ];
+        for (media, code, erasable, format_required) in expected {
+            assert_eq!(media.profile_code(), code, "{media}");
+            let properties = media.properties();
+            assert_eq!(properties.profile_code, code, "{media}");
+            assert_eq!(properties.erasable, erasable, "{media}");
+            assert_eq!(properties.erasable, media.is_rewritable(), "{media}");
+            assert_eq!(properties.format_required, format_required, "{media}");
+        }
+    }
+
+    #[test]
+    fn appendable_session_transitions() {
+        assert_eq!(DiscState::Appendable.to_string(), "appendable");
+
+        // close_session is Writing-only: Blank has no session to close.
+        let mut session = DiscSession::new();
+        assert!(matches!(
+            session.close_session(),
+            Err(CoreError::InvalidTransition { .. })
+        ));
+        session.insert(cd_rw()).unwrap();
+        assert!(matches!(
+            session.close_session(),
+            Err(CoreError::InvalidTransition {
+                from: DiscState::Blank,
+                ..
+            })
+        ));
+        assert_eq!(session.state(), DiscState::Blank);
+
+        session.begin_write().unwrap();
+        session.close_session().unwrap();
+        assert_eq!(session.state(), DiscState::Appendable);
+        // Closing again, and resuming writing (multisession, Phase 6),
+        // are both rejected and leave the state untouched.
+        assert!(matches!(
+            session.close_session(),
+            Err(CoreError::InvalidTransition { .. })
+        ));
+        assert!(matches!(
+            session.begin_write(),
+            Err(CoreError::InvalidTransition {
+                from: DiscState::Appendable,
+                ..
+            })
+        ));
+        assert_eq!(session.state(), DiscState::Appendable);
+
+        // Finalize is legal from Appendable.
+        session.finalize().unwrap();
+        assert_eq!(session.state(), DiscState::Finalized);
+
+        // Eject is legal from Appendable.
+        let mut session = DiscSession::new();
+        session.insert(cd_rw()).unwrap();
+        session.begin_write().unwrap();
+        session.close_session().unwrap();
+        session.eject().unwrap();
+        assert_eq!(session.state(), DiscState::Ejected);
+
+        // Erase is legal from Appendable on rewritable media, and still
+        // rejected on write-once media.
+        let mut session = DiscSession::new();
+        session.insert(cd_rw()).unwrap();
+        session.begin_write().unwrap();
+        session.close_session().unwrap();
+        session.erase().unwrap();
+        assert_eq!(session.state(), DiscState::Blank);
+
+        let mut session = DiscSession::new();
+        session
+            .insert(MediaDefinition::from_preset(MediaType::DvdR, "dvd-r-sl").unwrap())
+            .unwrap();
+        session.begin_write().unwrap();
+        session.close_session().unwrap();
+        assert_eq!(session.erase(), Err(CoreError::WriteOnceMedia));
+        assert_eq!(session.state(), DiscState::Appendable);
     }
 
     #[test]

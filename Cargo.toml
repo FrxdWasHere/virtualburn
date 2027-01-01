@@ -7,6 +7,8 @@ members = [
     "crates/virtualburn-core",
     "crates/iso-engine",
     "crates/virtual-drive",
+    "crates/scsi-emulator",
+    "crates/mmc-emulator",
     "apps/cli",
 ]
 

@@ -97,7 +97,7 @@ Modular Cargo workspace; each component independently testable:
 | `virtual-drive` crate | Sector-level disc backend: LBA read/write within capacity, finalize/erase semantics, metadata sidecar | 1–2 |
 | CLI | List presets, estimate, and generate images from the terminal; scriptable, used by tests | 1 |
 | Desktop shell (Tauri 2 + React/TS) | Disc definition UI, file adding, capacity meter, generation with real progress | 1 |
-| MMC emulator crate | SCSI/MMC command surface (see `driver-architecture.md` §9) over the backend; test-harness driven | 3 |
+| `scsi-emulator` + `mmc-emulator` crates | SCSI/MMC command surface (see `docs/mmc-emulator.md`) over the backend; test-harness driven | 3 (PR, unmerged) |
 | Emulator service | User-mode process owning the virtual drive state; talks to driver (IOCTL) and app (local pipe) | 4 |
 | Kernel shim driver | Thin StorPort virtual miniport forwarding CDBs to the service; C, minimal | 4 |
 | MDF/MDS + UDF modules | Additional image format and filesystem | 6 |

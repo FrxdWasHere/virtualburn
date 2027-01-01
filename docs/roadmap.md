@@ -15,6 +15,13 @@ remains unruled and gates public driver distribution only (Phase 4).
 
 ## Phase 2 — Virtual disc backend hardening
 
+**Status (23 Dec 2026):** implemented as part of the Phase 3 PR
+(track/session model, appendable state, reserve/close, overwrite
+protection, read-only image insertion, sidecar v2); not merged yet.
+Lead-in/lead-out accounting is simplified (full preset capacity is
+user-writable) and the MDF/MDS backend trait is still Phase 6 shape
+work, not built.
+
 **Goal:** turn the Phase 1 sector backend into a faithful model of a
 blank/appendable/finalised disc that the MMC emulator (Phase 3) can sit
 on without redesign.
@@ -53,6 +60,12 @@ should support multiple simultaneous discs now or later — default:
 design for it, expose one.)
 
 ## Phase 3 — SCSI/MMC emulator (user mode, no driver)
+
+**Status (23 Dec 2026):** implemented on a pull request, not merged
+yet — Fred merges. Command matrix, sense table, feature list, and
+known gaps: [mmc-emulator.md](mmc-emulator.md). Harness scenarios
+and the ISO-through-emulator pycdlib proof pass; real-client quirks
+remain Phase 5 by design.
 
 **Goal:** a Rust crate that answers MMC commands exactly like recorder
 firmware, over the Phase 2 backend, fully testable without Windows or a
