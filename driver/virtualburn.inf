@@ -1,0 +1,73 @@
+; VirtualBurn StorPort virtual miniport INF (Phase 4 skeleton)
+;
+; SPDX-License-Identifier: CC0-1.0
+;
+; Root-enumerated SCSI adapter presenting one CD-ROM LUN.  There is
+; no hardware: the device node is created for hardware ID
+; Root\VirtualBurn (devcon install, or Device Manager "Add legacy
+; hardware" in a test VM - see driver/README.md).
+;
+; UNTESTED: written without a WDK; never run through InfVerif,
+; inf2cat, or an actual install.  The catalog file named below is
+; generated at signing time and is not in the repository.  Driver
+; signing is UNRULED (docs/driver-architecture.md section 7): this
+; package will only load test-signed in a VM until Fred rules on
+; EV certificate / organisation / attestation signing.  Do not
+; instruct end users to enable test-signing on their machines.
+;
+; x64 only for now.  ARM64 needs its own build and is a Fred ruling
+; (docs/driver-architecture.md section 11).
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = SCSIAdapter
+ClassGuid   = {4d36e97b-e325-11ce-bfc1-08002be10318}
+Provider    = %Provider%
+CatalogFile = virtualburn.cat
+DriverVer   = 01/01/2027,0.1.0.0
+PnpLockdown = 1
+
+[SourceDisksNames.amd64]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles.amd64]
+virtualburn.sys = 1,,
+
+[DestinationDirs]
+DefaultDestDir = 13 ; driver store (universal INF layout)
+
+[Manufacturer]
+%Provider% = VirtualBurnModels,NTamd64
+
+[VirtualBurnModels.NTamd64]
+%DeviceDesc% = VirtualBurnInstall, Root\VirtualBurn
+
+[VirtualBurnInstall.NT]
+CopyFiles = VirtualBurnCopyFiles
+AddReg    = VirtualBurnAddReg
+
+[VirtualBurnCopyFiles]
+virtualburn.sys
+
+[VirtualBurnAddReg]
+; StorPort reads BusType from the service Parameters key for
+; virtual miniports; 0xE = BusTypeVirtual.  Without it the adapter
+; reportedly shows up as a Fibre Channel adapter.
+HKR,Parameters,BusType,0x00010001,0x0000000E
+
+[VirtualBurnInstall.NT.Services]
+AddService = virtualburn,0x00000002,VirtualBurnService
+
+[VirtualBurnService]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\virtualburn.sys
+LoadOrderGroup = SCSI Miniport
+
+[Strings]
+Provider    = "VirtualBurn Project"
+DeviceDesc  = "VirtualBurn Virtual Optical Drive Adapter"
+ServiceDesc = "VirtualBurn Virtual Optical Drive"
+DiskName    = "VirtualBurn Driver Package"

@@ -1,0 +1,12 @@
+[package]
+name = "emulator-service"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "VirtualBurn Phase 4 user-mode emulator service core"
+
+[dependencies]
+driver-protocol = { path = "../driver-protocol" }
+mmc-emulator = { path = "../mmc-emulator" }
+virtualburn-core = { path = "../virtualburn-core" }

@@ -9,6 +9,8 @@ members = [
     "crates/virtual-drive",
     "crates/scsi-emulator",
     "crates/mmc-emulator",
+    "crates/driver-protocol",
+    "crates/emulator-service",
     "apps/cli",
 ]
 

@@ -3,6 +3,22 @@
 version = 3
 
 [[package]]
+name = "driver-protocol"
+version = "0.1.0"
+dependencies = [
+ "scsi-emulator",
+]
+
+[[package]]
+name = "emulator-service"
+version = "0.1.0"
+dependencies = [
+ "driver-protocol",
+ "mmc-emulator",
+ "virtualburn-core",
+]
+
+[[package]]
 name = "iso-engine"
 version = "0.1.0"
 dependencies = [

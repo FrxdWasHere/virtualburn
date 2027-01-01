@@ -15,9 +15,10 @@ remains unruled and gates public driver distribution only (Phase 4).
 
 ## Phase 2 — Virtual disc backend hardening
 
-**Status (23 Dec 2026):** implemented as part of the Phase 3 PR
+**Status (1 Jan 2027):** implemented as part of Phase 3 and merged
+with it (PR #1, merge commit `f7d73fb`, 1 Jan 2027)
 (track/session model, appendable state, reserve/close, overwrite
-protection, read-only image insertion, sidecar v2); not merged yet.
+protection, read-only image insertion, sidecar v2).
 Lead-in/lead-out accounting is simplified (full preset capacity is
 user-writable) and the MDF/MDS backend trait is still Phase 6 shape
 work, not built.
@@ -61,8 +62,8 @@ design for it, expose one.)
 
 ## Phase 3 — SCSI/MMC emulator (user mode, no driver)
 
-**Status (23 Dec 2026):** implemented on a pull request, not merged
-yet — Fred merges. Command matrix, sense table, feature list, and
+**Status (1 Jan 2027):** merged (PR #1, merge commit `f7d73fb`,
+1 Jan 2027). Command matrix, sense table, feature list, and
 known gaps: [mmc-emulator.md](mmc-emulator.md). Harness scenarios
 and the ISO-through-emulator pycdlib proof pass; real-client quirks
 remain Phase 5 by design.
@@ -111,10 +112,22 @@ finds client quirks; don't gold-plate before real clients test it.
 Depends on Phase 2 exit.
 
 **Fred must rule on:** vendor/product identification strings the drive
-reports in `INQUIRY` (e.g. `VIRTUALBURN` / model name) — cosmetic but
-visible in every burning app.
+reports in `INQUIRY` — cosmetic but visible in every burning app.
+Still pending: the merged emulator reports `VIRTBURN` /
+`VirtualBurn RW` / `1.00`, carried forward unchanged into Phase 4;
+that is not yet a ruled, final identity, and no replacement is
+invented here.
 
 ## Phase 4 — Windows driver integration
+
+**Status (1 Jan 2027):** in progress on a pull request, **not
+merged** — Fred merges. Phase 3 is merged (PR #1, `f7d73fb`,
+1 Jan 2027); Phase 4 builds on it, but no virtual drive exists for
+users until the Phase 4 PR merges and a driver is actually
+installed. Architecture, VM/test-signing development loop with
+honest security warnings, signing gate, INQUIRY-identity status,
+exit criteria, and the unverified list:
+[phase4-windows-driver.md](phase4-windows-driver.md).
 
 **Goal:** the virtual recorder actually appears in Windows. Per
 `driver-architecture.md`: thin StorPort virtual miniport (kernel, C)
@@ -133,8 +146,12 @@ insert/eject through the service.
   validation and no disc logic in kernel; INF + driver package;
   test-signed builds for development.
 - Dev loop: VM-based kernel debugging setup documented (WinDbg,
-  test-signing in the VM, Driver Verifier runs); reproducible driver
-  build from the repo.
+  test-signing in the VM only, Driver Verifier runs); reproducible
+  driver build from the repo. Test-signing warnings are stated
+  honestly: test mode lets any test-signed kernel code load,
+  Secure Boot may need disabling first (BitLocker recovery key at
+  hand), HVCI behaviour is unverified — see
+  [phase4-windows-driver.md](phase4-windows-driver.md).
 - App integration: insert/eject blank media, choose media type/output
   image, show real burn progress/state from the service. Drive appears
   only when the driver is actually installed and presenting it — no
@@ -149,7 +166,15 @@ drive letter appears, `cdrom.sys` claims the device, IMAPI enumerates
 it as a recorder, Explorer "mastered" burn of a folder to virtual CD-R
 and DVD+R completes, resulting ISO mounts and verifies; eject/insert
 cycles work; service kill mid-burn fails cleanly (no BSOD, no corrupt
-image presented as good).
+image presented as good). Full checklist in
+[phase4-windows-driver.md](phase4-windows-driver.md). None of these
+are verified yet: driver load/`cdrom.sys` claim, IMAPI enumeration,
+Explorer burns through the driver, service-crash behaviour,
+PnP/power edges, Secure Boot/HVCI behaviour, IOCTL throughput,
+Windows 10 vs 11 differences, and the signing route in practice all
+remain unverified (full list in the Phase 4 doc). Meeting the exit
+criteria in a test-signed VM does not clear the signing gate for
+public distribution.
 
 **Risks/dependencies:** kernel bugs = BSOD (mitigated by thin shim +
 VM debugging); signing gate for distribution (EV cert + registered
@@ -159,10 +184,16 @@ differences. Depends on Phase 3 exit.
 
 **Fred must rule on:**
 
-- **Signing budget / organisation** — the big one. Options: register an
-  organisation + buy EV and attestation-sign; find a sponsoring
-  organisation; or keep the driver test-signed/developer-only while the
-  ISO engine is the public product.
+- **Signing budget / organisation** — the big one, still unruled.
+  Both Microsoft signing paths require an EV certificate issued to a
+  registered organisation (individuals cannot obtain EV). Options:
+  register an organisation + buy EV and attestation-sign; find a
+  sponsoring organisation; or keep the driver
+  test-signed/developer-only while the ISO engine is the public
+  product. Development/VM use does not wait on this; public driver
+  distribution does.
+- **INQUIRY identity** — keep `VIRTBURN` / `VirtualBurn RW` / `1.00`
+  or rule replacements; still pending (see Phase 3 note above).
 - Kernel shim language: C (recommended) vs experimental Rust
   (`windows-drivers-rs` has no StorPort story and is not
   production-ready — `driver-architecture.md` §6).
@@ -264,8 +295,13 @@ ruled in.
 
 - **UDF placement:** deferred from Phase 1, currently Phase 6 step 4,
   pull-forward trigger = Explorer live-file-system judged essential.
-- **Signing:** unruled; blocks only public distribution of the Phase 4
-  driver, not development or Phases 1–3/5–6 work.
+- **Signing:** unruled (EV certificate + registered organisation
+  gate); blocks only public distribution of the Phase 4 driver, not
+  development or Phases 1–3/5–6 work.
+- **INQUIRY identity:** `VIRTBURN` / `VirtualBurn RW` / `1.00` as
+  merged in Phase 3, still pending Fred's ruling; not a final name.
+- **Phase status (1 Jan 2027):** Phase 3 merged (PR #1, `f7d73fb`);
+  Phase 4 in progress on an unmerged PR.
 - **Licence hygiene:** CC0 throughout; GPL/LGPL projects (WinCDEmu,
   WinSpd, Dokan, CDEmu) are architecture references only — no code
   copied in (`driver-architecture.md` §5).
