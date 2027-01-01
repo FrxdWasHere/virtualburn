@@ -7,14 +7,18 @@ writable CD/DVD optical drive, so familiar tools — Windows Explorer, ImgBurn,
 Nero — can "burn" to virtual blank media and save the result as a disc image
 instead of a physical disc.
 
-> **Status:** Phase 1 (disc-image engine) is on `main`. Phase 3 (the
-> SCSI/MMC emulator) is implemented on a pull request — see
-> [docs/mmc-emulator.md](docs/mmc-emulator.md) — and is not merged yet.
-> The virtual drive still does not exist: no Windows driver, no drive
-> letter, no Explorer/ImgBurn/Nero integration until Phases 4–5.
-> Nothing here pretends to be a drive.
+> **Status:** Phase 1 (disc-image engine) and Phase 3 (the SCSI/MMC
+> emulator) are on `main` — Phase 3 merged 1 Jan 2027 (PR #1, merge
+> commit `f7d73fb`); see [docs/mmc-emulator.md](docs/mmc-emulator.md).
+> Phase 4 (Windows driver integration) is in progress on a pull
+> request and is **not merged**; see
+> [docs/phase4-windows-driver.md](docs/phase4-windows-driver.md).
+> The virtual drive still does not exist for users: no merged Windows
+> driver, no drive letter, no Explorer/ImgBurn/Nero integration until
+> Phase 4 lands and a driver is actually installed (Phase 5 is
+> third-party compatibility). Nothing here pretends to be a drive.
 
-## What works today (Phase 1 on main, Phase 3 on a PR)
+## What works today (Phases 1 and 3 on main)
 
 - **ISO 9660 + Joliet image writer** (`crates/iso-engine`): nested
   directories, empty files/directories, long and Unicode filenames (Joliet
@@ -38,7 +42,7 @@ instead of a physical disc.
   finalized = write-protected, blank/erase semantics per media type,
   persisted metadata sidecar (v2, reads v1).
 - **SCSI/MMC emulator** (`crates/scsi-emulator` + `crates/mmc-emulator`,
-  Phase 3 PR): transport-agnostic CDB dispatch answering like recorder
+  Phase 3, merged): transport-agnostic CDB dispatch answering like recorder
   firmware — INQUIRY, GET CONFIGURATION profiles/features, disc/track
   information, sequential WRITE (10)/(12), CLOSE TRACK/SESSION,
   unit attention, media events, sense-code fidelity — over the sector
@@ -59,9 +63,18 @@ byte-for-byte. Automating that independent check is still to do.
 
 ## What does not exist yet
 
-- No virtual optical drive, no Windows driver, no Explorer/ImgBurn/Nero
-  integration (Phases 4–5). The Phase 3 emulator is not reachable by
-  any burning app yet.
+- No virtual optical drive or Explorer/ImgBurn/Nero integration yet.
+  Phase 4 (thin StorPort virtual miniport forwarding CDBs to a
+  user-mode Rust emulator service) is in progress on an unmerged PR;
+  the merged Phase 3 emulator is not reachable by any burning app
+  until that lands and a driver is installed. Even then, public
+  driver distribution is gated on the unruled signing question
+  (EV certificate + registered organisation — see
+  [docs/phase4-windows-driver.md](docs/phase4-windows-driver.md));
+  development builds are test-signed and belong in a VM, never as
+  instructions for ordinary users to weaken their machine's security.
+  The emulator's INQUIRY identity (`VIRTBURN` / `VirtualBurn RW` /
+  `1.00`) is likewise still pending Fred's ruling, not a final name.
 - No UDF filesystem (deferred; ISO 9660 + Joliet only).
 - No MDF/MDS output, multisession, audio CD, or mixed-mode support
   (Phase 6). Note ISO cannot represent audio/mixed-mode/raw layouts.
@@ -71,7 +84,10 @@ byte-for-byte. Automating that independent check is still to do.
   Windows mounters accept — no depth limit is enforced yet.
 
 See [docs/SPEC.md](docs/SPEC.md) for the condensed spec and Phase 1
-acceptance criteria, [docs/roadmap.md](docs/roadmap.md) for phases 2–6, and
+acceptance criteria, [docs/roadmap.md](docs/roadmap.md) for phases 2–6,
+[docs/phase4-windows-driver.md](docs/phase4-windows-driver.md) for the
+in-progress Phase 4 architecture, VM/test-signing development loop,
+signing gate, exit criteria, and unverified list, and
 [docs/driver-architecture.md](docs/driver-architecture.md) for the researched
 Windows driver plan (StorPort virtual miniport, signing reality, risks).
 
@@ -122,7 +138,8 @@ crates/
 apps/
   cli/                virtualburn command-line tool
   desktop/            Tauri 2 + React desktop shell
-docs/                 SPEC, roadmap, driver architecture, MMC emulator
+docs/                 SPEC, roadmap, driver architecture, MMC emulator,
+                      Phase 4 Windows driver
 ```
 
 Crates for later phases (UDF/MDF engines, Windows driver) will be added
